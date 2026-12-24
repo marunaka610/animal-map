@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>動物分布マップ</title>
+<style>
+:root{
+  color-scheme:light;
+  --bg:#f5f6f7; --panel:#fff; --ink:#1c2329; --sub:#5b6670; --line:#dfe3e6;
+  --accent:#94006a; --accent-soft:#f8e9f3;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{font:15px/1.5 system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;color:var(--ink);background:var(--bg);
+  display:grid;grid-template-columns:390px minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);height:100dvh;overflow:hidden}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.sci{font-family:Georgia,"Times New Roman",serif;font-style:italic}
+
+/* 選択中の情報 */
+#info{grid-column:1;grid-row:1;background:var(--panel);padding:14px 16px 12px;border-right:1px solid var(--line);border-bottom:1px solid var(--line)}
+#info h1{font-size:21px;line-height:1.3;margin:0}
+#info .names{color:var(--sub);font-size:13px;min-height:20px}
+#count{margin-top:4px}
+#count b{font-size:19px;font-variant-numeric:tabular-nums}
+#count small{color:var(--sub);font-size:12px}
+details{margin-top:4px}
+summary{font-size:13px;color:var(--accent);cursor:pointer;padding:4px 0}
+#countries{list-style:none;margin:4px 0 0;padding:0;font-size:13px}
+#countries li{display:grid;grid-template-columns:7.5em 1fr 6em;gap:8px;align-items:center;padding:2px 0}
+#countries i{height:8px;background:var(--accent);border-radius:0 2px 2px 0;min-width:2px}
+#countries span:last-child{text-align:right;font-variant-numeric:tabular-nums}
+
+/* 地図 */
+#map{grid-column:2;grid-row:1/3;position:relative;overflow:hidden;background:#cfcfcf;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+#map.drag{cursor:grabbing}
+#map .layer{position:absolute;inset:0;pointer-events:none}
+#map img{position:absolute;max-width:none}
+.ctl{position:absolute;z-index:3}
+#zoom{right:10px;top:10px;display:grid;border-radius:8px;overflow:hidden;border:1px solid #b9bfc4}
+#zoom button{width:44px;height:44px;border:0;background:#fff;font-size:21px;line-height:1}
+#zoom button+button{border-top:1px solid var(--line)}
+#legend{left:10px;bottom:26px;background:#fffffff0;border-radius:8px;padding:7px 10px;font-size:11px;pointer-events:none}
+#legend div{display:flex}
+#legend span{width:42px;text-align:center;border-top:9px solid var(--c);padding-top:2px;white-space:nowrap}
+#attr{right:0;bottom:0;background:#ffffffd9;font-size:10px;padding:2px 6px;color:#444}
+#attr a{color:inherit}
+#msg{left:10px;right:64px;top:10px;background:#1c2329;color:#fff;border-radius:8px;padding:9px 12px;font-size:13px;pointer-events:none}
+[hidden]{display:none!important}
+
+/* 選択パネル */
+#panel{grid-column:1;grid-row:2;overflow:auto;background:var(--panel);border-right:1px solid var(--line);padding:12px 16px 40px;overscroll-behavior:contain}
+#find{position:sticky;top:-12px;z-index:2;background:var(--panel);margin:-12px -16px 0;padding:12px 16px 6px}
+#q{width:100%;font-size:16px;padding:10px 12px;border:1px solid #aeb6bc;border-radius:8px;background:#fff}
+#hits{list-style:none;margin:6px 0 0;padding:0;border:1px solid var(--line);border-radius:8px;overflow:auto;max-height:40dvh}
+#hits button{display:block;width:100%;min-height:44px;text-align:left;border:0;border-bottom:1px solid var(--line);background:#fff;padding:7px 12px}
+#hits li:last-child button{border:0}
+#hits button:hover{background:var(--accent-soft)}
+#hits small{color:var(--sub);display:block}
+#hits p{margin:0;padding:11px 12px;color:var(--sub);font-size:13px}
+#quick{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+#quick button{border:1px solid var(--line);background:var(--bg);border-radius:18px;padding:6px 12px;font-size:13px;min-height:36px}
+#quick button:hover{border-color:var(--accent)}
+#opts{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;font-size:13px;padding:8px 0;border-block:1px solid var(--line)}
+#opts label{display:flex;gap:6px;align-items:center;min-height:36px}
+#opts select{padding:5px;border:1px solid #aeb6bc;border-radius:6px;background:#fff}
+#opts input{width:18px;height:18px;accent-color:var(--accent)}
+#tree{margin-top:8px}
+#tree ul{list-style:none;margin:0;padding:0 0 0 14px;border-left:1px solid var(--line);margin-left:15px}
+#tree>ul{padding:0;margin:0;border:0}
+.row{display:flex;align-items:stretch;border-radius:6px}
+.row.on{background:var(--accent-soft)}
+.tw{flex:0 0 32px;border:0;background:none;padding:0;color:var(--sub);font-size:12px}
+.tw::before{content:"▶";display:inline-block;transition:transform .12s}
+.tw[aria-expanded=true]::before{transform:rotate(90deg)}
+.tw.leaf{visibility:hidden}
+.nm{flex:1;min-width:0;min-height:40px;border:0;background:none;text-align:left;padding:4px 6px;line-height:1.3;overflow-wrap:anywhere}
+.row:not(.on) .nm:hover{background:var(--bg)}
+.nm small{color:var(--sub);font-size:12px}
+.on .nm{font-weight:600}.on .nm small{font-weight:400}
+.rk{flex:none;align-self:center;font-size:11px;color:var(--sub);padding:0 6px}
+.note{color:var(--sub);font-size:13px;padding:7px 10px}
+.more{border:0;background:none;color:var(--accent);padding:9px 10px;font-size:13px}
+
+@media (max-width:800px){
+  body{grid-template-columns:minmax(0,1fr);grid-template-rows:44dvh auto minmax(0,1fr)}
+  #map{grid-column:1;grid-row:1}
+  #info{grid-row:2;border-right:0;padding:9px 14px 5px;max-height:36dvh;overflow:auto}
+  #info h1{font-size:18px}
+  #panel{grid-row:3;border:0;padding:10px 14px 40px}
+  #legend{bottom:22px;padding:5px 7px;font-size:10px}
+  #legend span{width:36px}
+}
+@media (prefers-reduced-motion:reduce){.tw::before{transition:none}}
+</style>
+</head>
+<body>
+<section id="info" aria-live="polite">
+  <h1 id="title">読み込み中…</h1>
+  <div class="names" id="names"></div>
+  <div id="count"></div>
+  <details id="cdet" hidden><summary>記録の多い国・地域</summary><ol id="countries"></ol></details>
+</section>
+
+<main id="map" aria-label="分布地図">
+  <div class="layer" id="base"></div>
+  <div class="layer" id="data"></div>
+  <div class="ctl" id="msg" role="status" hidden></div>
+  <div class="ctl" id="zoom"><button aria-label="拡大">＋</button><button aria-label="縮小">−</button></div>
+  <div class="ctl" id="legend">六角形ごとの観察記録数<div>
+    <span style="--c:#F7005A">1〜</span><span style="--c:#D50067">11〜</span><span style="--c:#B5006C">101〜</span><span style="--c:#94006A">1001〜</span><span style="--c:#72005F">1万〜</span><span style="--c:#52034E">10万〜</span>
+  </div></div>
+  <div class="ctl" id="attr">© <a href="https://www.gbif.org/" target="_blank" rel="noopener">GBIF</a> © <a href="https://openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a></div>
+</main>
+
+<section id="panel">
+  <div id="find"><input id="q" type="search" placeholder="動物名で検索（トラ、tiger、Panthera）" aria-label="動物名で検索" autocomplete="off">
+  <ul id="hits" hidden></ul></div>
+  <div id="quick"></div>
+  <div id="opts">
+    <label>期間 <select id="year"><option value="">すべて</option><option value="2000">2000年以降</option><option value="2015">2015年以降</option></select></label>
+    <label><input type="checkbox" id="wild" checked>化石・飼育個体を除く</label>
+  </div>
+  <div id="tree"></div>
+</section>
+
+<script>
+"use strict";
+const API = "https://api.gbif.org/v1";
+const MAPS = "https://api.gbif.org/v2/map/occurrence/density";
+// 分類体系を GBIF Backbone に固定する(API側の既定が変わっても IDの食い違いが起きないように)
+const CHECKLIST = "d7dddbf4-2cf0-4f39-9b2a-bb099caae36c";
+const ANIMALIA = 1, PAGE = 300;
+const BASIS = ["HUMAN_OBSERVATION","MACHINE_OBSERVATION","OBSERVATION","PRESERVED_SPECIMEN","MATERIAL_SAMPLE","MATERIAL_CITATION","OCCURRENCE"];
+const RANK = {KINGDOM:"界",PHYLUM:"門",CLASS:"綱",ORDER:"目",FAMILY:"科",GENUS:"属",SPECIES:"種",SUBSPECIES:"亜種",VARIETY:"変種",FORM:"型"};
+const QUICK = [["哺乳類",359],["鳥類",212],["両生類",131],["トカゲ・ヘビ",11592253],["カメ",11418114],["ワニ",11493978],["サメ・エイ",121],["昆虫",216]];
+
+// 主な分類群の和名。ここに無いものは Wikidata の日本語ラベルで補う
+const JA = Object.fromEntries(`Animalia 動物界|Chordata 脊索動物門|Arthropoda 節足動物門|Mollusca 軟体動物門|Annelida 環形動物門|Cnidaria 刺胞動物門|Echinodermata 棘皮動物門|Porifera 海綿動物門|Platyhelminthes 扁形動物門|Nematoda 線形動物門|Rotifera 輪形動物門|Bryozoa 外肛動物門|Tardigrada 緩歩動物門|Brachiopoda 腕足動物門|Ctenophora 有櫛動物門|Nemertea 紐形動物門|Acanthocephala 鉤頭動物門|Onychophora 有爪動物門|Hemichordata 半索動物門|Chaetognatha 毛顎動物門
+Mammalia 哺乳綱|Aves 鳥綱|Amphibia 両生綱|Squamata 有鱗目（トカゲ・ヘビ）|Testudines カメ目|Crocodylia ワニ目|Sphenodontia ムカシトカゲ目|Elasmobranchii 板鰓類（サメ・エイ）|Holocephali 全頭類（ギンザメ）|Myxini ヌタウナギ綱|Petromyzonti ヤツメウナギ綱|Coelacanthi シーラカンス類|Dipneusti ハイギョ類|Ascidiacea ホヤ綱|Thaliacea タリア綱|Leptocardii ナメクジウオ綱
+Insecta 昆虫綱|Arachnida クモ綱|Malacostraca 軟甲綱（エビ・カニ）|Diplopoda ヤスデ綱|Chilopoda ムカデ綱|Collembola トビムシ綱|Gastropoda 腹足綱（巻貝）|Bivalvia 二枚貝綱|Cephalopoda 頭足綱（イカ・タコ）|Anthozoa 花虫綱（サンゴ）|Scyphozoa 鉢虫綱（クラゲ）|Hydrozoa ヒドロ虫綱|Asteroidea ヒトデ綱|Echinoidea ウニ綱|Holothuroidea ナマコ綱|Ophiuroidea クモヒトデ綱|Polychaeta 多毛綱
+Carnivora 食肉目|Primates 霊長目|Rodentia 齧歯目|Chiroptera 翼手目（コウモリ）|Artiodactyla 偶蹄目|Perissodactyla 奇蹄目|Cetacea クジラ目|Proboscidea 長鼻目（ゾウ）|Lagomorpha ウサギ目|Soricomorpha トガリネズミ目|Erinaceomorpha ハリネズミ目|Diprotodontia 双前歯目（カンガルー）|Dasyuromorphia フクロネコ目|Didelphimorphia オポッサム目|Monotremata 単孔目|Sirenia 海牛目|Pilosa 有毛目（ナマケモノ）|Cingulata 被甲目（アルマジロ）|Pholidota 有鱗目（センザンコウ）|Hyracoidea イワダヌキ目|Scandentia ツパイ目|Tubulidentata 管歯目|Dermoptera 皮翼目
+Passeriformes スズメ目|Accipitriformes タカ目|Falconiformes ハヤブサ目|Strigiformes フクロウ目|Columbiformes ハト目|Anseriformes カモ目|Galliformes キジ目|Charadriiformes チドリ目|Gruiformes ツル目|Pelecaniformes ペリカン目|Psittaciformes オウム目|Piciformes キツツキ目|Sphenisciformes ペンギン目|Procellariiformes ミズナギドリ目|Coraciiformes ブッポウソウ目|Cuculiformes カッコウ目|Apodiformes アマツバメ目|Suliformes カツオドリ目|Ciconiiformes コウノトリ目|Podicipediformes カイツブリ目|Struthioniformes ダチョウ目|Phoenicopteriformes フラミンゴ目
+Anura 無尾目（カエル）|Caudata 有尾目（サンショウウオ）|Gymnophiona 無足目
+Perciformes スズキ目|Cypriniformes コイ目|Siluriformes ナマズ目|Salmoniformes サケ目|Anguilliformes ウナギ目|Clupeiformes ニシン目|Gadiformes タラ目|Pleuronectiformes カレイ目|Tetraodontiformes フグ目|Scorpaeniformes カサゴ目|Characiformes カラシン目|Beloniformes ダツ目|Lophiiformes アンコウ目|Syngnathiformes ヨウジウオ目|Mugiliformes ボラ目|Acipenseriformes チョウザメ目
+Coleoptera 甲虫目|Lepidoptera チョウ目|Hymenoptera ハチ目|Diptera ハエ目|Hemiptera カメムシ目|Orthoptera バッタ目|Odonata トンボ目|Blattodea ゴキブリ目|Mantodea カマキリ目|Phasmida ナナフシ目|Neuroptera アミメカゲロウ目|Trichoptera トビケラ目|Ephemeroptera カゲロウ目|Plecoptera カワゲラ目|Araneae クモ目|Scorpiones サソリ目|Decapoda 十脚目（エビ・カニ）
+Felidae ネコ科|Canidae イヌ科|Ursidae クマ科|Mustelidae イタチ科|Hyaenidae ハイエナ科|Viverridae ジャコウネコ科|Herpestidae マングース科|Procyonidae アライグマ科|Phocidae アザラシ科|Otariidae アシカ科|Elephantidae ゾウ科|Giraffidae キリン科|Bovidae ウシ科|Cervidae シカ科|Equidae ウマ科|Rhinocerotidae サイ科|Hominidae ヒト科|Cercopithecidae オナガザル科|Delphinidae マイルカ科|Macropodidae カンガルー科|Sciuridae リス科|Muridae ネズミ科|Leporidae ウサギ科|Corvidae カラス科|Accipitridae タカ科|Anatidae カモ科|Strigidae フクロウ科
+Panthera ヒョウ属|Felis ネコ属|Canis イヌ属|Ursus クマ属`.split(/[|\n]/).map(s=>{const i=s.indexOf(" ");return [s.slice(0,i),s.slice(i+1)]}));
+
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => {const e=document.createElement(tag); if(cls)e.className=cls; if(text!=null)e.textContent=text; return e};
+const num = n => n.toLocaleString("ja-JP");
+
+/* ---------- 通信 ---------- */
+const cache = new Map();
+function get(url){
+  if(!cache.has(url)){
+    const p = (async()=>{
+      for(let i=0;;i++){
+        const r = await fetch(url);
+        if(r.status===429 && i<2){ await new Promise(s=>setTimeout(s,1500*(i+1))); continue }
+        if(!r.ok) throw new Error("HTTP "+r.status);
+        return r.json();
+      }
+    })();
+    p.catch(()=>cache.delete(url));
+    cache.set(url,p);
+  }
+  return cache.get(url);
+}
+const errText = e => /429/.test(e.message) ? "アクセスが集中しています。少し待ってからもう一度お試しください。"
+  : "データを取得できませんでした。通信状況を確認してください（アプリ内プレビューでは外部通信が止められるため、ブラウザで開いてください）。";
+function message(t){ $("msg").textContent=t||""; $("msg").hidden=!t }
+
+/* ---------- 名前 ---------- */
+const jaByKey = new Map(), asked = new Set();
+const sciName = t => t.canonicalName || t.scientificName || String(t.key);
+const jaName = t => JA[sciName(t)] || jaByKey.get(t.key);
+// Wikidata の P846 (GBIF taxon ID) から日本語名をまとめて引く。失敗しても英名・学名で動く
+let wikidataPausedUntil = 0;
+async function loadJa(taxa){
+  if(Date.now()<wikidataPausedUntil) return;
+  const keys = taxa.filter(t=>!jaName(t)&&!asked.has(t.key)).map(t=>t.key);
+  for(let i=0;i<keys.length;i+=150){
+    const part = keys.slice(i,i+150); part.forEach(k=>asked.add(k));
+    const q = `SELECT ?id ?l WHERE{VALUES ?id{${part.map(k=>`"${k}"`).join(" ")}}?i wdt:P846 ?id;rdfs:label ?l.FILTER(lang(?l)="ja")}`;
+    try{
+      const r = await fetch("https://query.wikidata.org/sparql?format=json&query="+encodeURIComponent(q));
+      if(!r.ok) throw new Error(r.status);
+      for(const b of (await r.json()).results.bindings)
+        if(/[\u3040-\u30ff\u4e00-\u9fff]/.test(b.l.value)) jaByKey.set(+b.id.value,b.l.value);
+    }catch(e){ part.forEach(k=>asked.delete(k)); wikidataPausedUntil=Date.now()+60000; return }
+  }
+}
+
+/* ---------- 分類ツリー ---------- */
+const nodes = new Map();  // key -> node
+let selected = null;
+function makeNode(t){
+  if(nodes.has(t.key)) return nodes.get(t.key);
+  const n = {t, li:el("li"), row:el("div","row"), tw:el("button","tw"), nm:el("button","nm"), ul:el("ul"), loaded:null, more:null, offset:0};
+  n.tw.setAttribute("aria-expanded","false");
+  if(t.numDescendants===0) n.tw.classList.add("leaf");
+  n.ul.hidden = true;
+  n.row.append(n.tw,n.nm,el("span","rk",RANK[t.rank]||""));
+  n.li.append(n.row,n.ul);
+  n.tw.onclick = ()=>toggle(n);
+  n.nm.onclick = ()=>{ select(t.key); if(n.ul.hidden && t.numDescendants!==0) toggle(n,true) };
+  nodes.set(t.key,n); label(n);
+  return n;
+}
+function label(n){
+  const {t} = n, ja = jaName(t), sci = sciName(t);
+  n.nm.replaceChildren();
+  const s = el(ja||t.vernacularName?"small":"span","sci",sci);
+  if(ja) n.nm.append(ja," ",s);
+  else if(t.vernacularName) n.nm.append(t.vernacularName," ",s);
+  else n.nm.append(s);
+  n.tw.setAttribute("aria-label",(ja||sci)+"の下位分類を開閉");
+}
+async function toggle(n,open=n.ul.hidden){
+  n.ul.hidden=!open; n.tw.setAttribute("aria-expanded",String(open));
+  if(open) return loadChildren(n);
+}
+function loadChildren(n){ return n.loaded ||= fetchChildren(n) }
+async function fetchChildren(n){
+  n.more?.remove();
+  const wait = el("li","note","読み込み中…"); n.ul.append(wait);
+  try{
+    const r = await get(`${API}/species/${n.t.key}/children?limit=${PAGE}&offset=${n.offset}`);
+    wait.remove();
+    // DNA配列だけの仮分類(BOLD等)と疑義のある名前は隠す
+    const list = r.results.filter(t=>t.rank!=="UNRANKED" && t.taxonomicStatus==="ACCEPTED")
+      .sort((a,b)=>(b.numDescendants||0)-(a.numDescendants||0)||sciName(a).localeCompare(sciName(b)));
+    const kids = list.map(makeNode);
+    n.ul.append(...kids.map(k=>k.li));
+    n.offset += PAGE;
+    if(!r.endOfRecords){
+      n.more = el("li"); const b = el("button","more","さらに表示"); b.onclick=()=>fetchChildren(n); n.more.append(b); n.ul.append(n.more);
+    }else if(!n.ul.children.length) n.ul.append(el("li","note","下位分類の登録がありません"));
+    loadJa(list).then(()=>{ kids.forEach(label); if(selected&&list.some(t=>t.key===selected.key)) showNames() });
+  }catch(e){
+    wait.replaceChildren(el("span","","読み込めませんでした "));
+    const b = el("button","more","再試行"); b.onclick=()=>{wait.remove();fetchChildren(n)}; wait.append(b); wait.className="";
+  }
+}
+async function reveal(key,scroll){
+  const parents = (await get(`${API}/species/${key}/parents`)).filter(t=>t.key!==key);
+  if(parents[0]?.key!==ANIMALIA && key!==ANIMALIA) return;
+  const chain = [...parents.slice(1).map(t=>t), await get(`${API}/species/${key}`)];
+  let n = nodes.get(ANIMALIA);
+  if(key===ANIMALIA) return;
+  for(const t of chain){
+    await toggle(n,true);
+    const c = makeNode(t);
+    if(!c.li.parentNode) n.ul.prepend(c.li);
+    n = c;
+  }
+  if(scroll&&selected?.key===key) n.row.scrollIntoView({block:"center"});
+}
+
+/* ---------- 選択と情報表示 ---------- */
+let ticket = 0;
+const region = new Intl.DisplayNames(["ja"],{type:"region"});
+function filterParams(){
+  const y=$("year").value;
+  return `taxonKey=${selected.key}&checklistKey=${CHECKLIST}`
+    + (y?`&year=${y},${new Date().getFullYear()}`:"")
+    + ($("wild").checked?BASIS.map(b=>"&basisOfRecord="+b).join(""):"");
+}
+function showNames(){
+  const t=selected, ja=jaName(t);
+  $("title").textContent = ja||t.vernacularName||sciName(t);
+  $("title").className = ja||t.vernacularName?"":"sci";
+  $("names").replaceChildren(el("span","sci",sciName(t)), document.createTextNode([RANK[t.rank]?`（${RANK[t.rank]}）`:"", ja&&t.vernacularName?" "+t.vernacularName:""].join("")));
+  document.title = $("title").textContent+"｜動物分布マップ";
+}
+async function select(key,{show=false,scroll=true}={}){
+  const my=++ticket;
+  try{
+    let t = nodes.get(key)?.t || await get(`${API}/species/${key}`);
+    if(t.acceptedKey) t = await get(`${API}/species/${t.acceptedKey}`);   // シノニムは正式名へ
+    if(my!==ticket) return;
+    selected=t; showNames();
+    history.replaceState(null,"","#"+t.key);
+    document.querySelectorAll(".row.on").forEach(r=>r.classList.remove("on"));
+    refresh();
+    loadJa([t]).then(()=>{ if(my===ticket) showNames(); const n=nodes.get(t.key); if(n) label(n) });
+    if(show) await reveal(t.key,scroll);
+    if(my===ticket) nodes.get(t.key)?.row.classList.add("on");
+  }catch(e){ if(my===ticket){ if(!selected) $("title").textContent="動物分布マップ"; message(errText(e)) } }
+}
+let infoTicket=0;
+async function refresh(){
+  const my=++infoTicket;
+  message(""); setData();
+  $("count").replaceChildren(el("small","","観察記録を集計中…")); $("cdet").hidden=true;
+  try{
+    const r = await get(`${API}/occurrence/search?${filterParams()}&limit=0&hasCoordinate=true&hasGeospatialIssue=false&facet=country&facetLimit=10`);
+    if(my!==infoTicket) return;
+    $("count").replaceChildren(el("b","",num(r.count)),document.createTextNode(" 件の観察記録 "),el("small","","※生息数ではありません"));
+    if(!r.count) message("この条件に合う、位置つきの記録はありません。");
+    const c = r.facets?.[0]?.counts||[], max=c[0]?.count||1;
+    $("countries").replaceChildren(...c.map(x=>{
+      const li=el("li"), bar=el("i"); bar.style.width=x.count/max*100+"%";
+      let name=x.name; try{ name = x.name==="ZZ"?"不明・公海":region.of(x.name) }catch(e){}
+      li.append(el("span","",name),bar,el("span","",num(x.count))); return li }));
+    $("cdet").hidden=!c.length;
+  }catch(e){ if(my===infoTicket){ $("count").replaceChildren(el("small","","件数を取得できませんでした")); message(errText(e)) } }
+}
+
+/* ---------- 地図(512pxタイル、Webメルカトル) ---------- */
+const map=$("map"), T=512, MAXZ=9;
+const view={x:.5,y:.42,z:-9};            // x,y は世界全体を0〜1とした中心
+const layers={
+  base:{box:$("base"),tiles:new Map(),url:(z,x,y,r)=>`https://tile.gbif.org/3857/omt/${z}/${x}/${y}@${r}x.png?style=gbif-light`},
+  data:{box:$("data"),tiles:new Map(),url:null}
+};
+function setData(){
+  const p=filterParams(), L=layers.data;
+  for(const i of L.tiles.values()) i.remove(); L.tiles.clear();
+  L.url=(z,x,y,r)=>`${MAPS}/${z}/${x}/${y}@${r}x.png?srs=EPSG:3857&${p}&bin=hex&hexPerTile=70&style=iNaturalist.poly`;
+  draw();
+}
+const minZ=()=>Math.log2(Math.max(map.clientWidth,map.clientHeight*.9,300)/T);
+function clampView(){
+  view.z=Math.min(MAXZ,Math.max(minZ(),view.z));
+  view.x-=Math.floor(view.x);
+  const h=map.clientHeight/(T*2**view.z)/2;
+  view.y = h>=.5 ? .5 : Math.min(1-h,Math.max(h,view.y));
+}
+let queued=false;
+function draw(){ if(!queued){ queued=true; requestAnimationFrame(()=>{queued=false; paint()}) } }
+function paint(){
+  clampView();
+  const W=map.clientWidth,H=map.clientHeight, world=T*2**view.z;
+  const z=Math.max(0,Math.min(MAXZ,Math.round(view.z))), n=2**z, s=world/n;
+  const left=view.x*world-W/2, top=view.y*world-H/2, r=devicePixelRatio>1.3?2:1;
+  const x0=Math.floor(left/s),x1=Math.floor((left+W)/s),y0=Math.max(0,Math.floor(top/s)),y1=Math.min(n-1,Math.floor((top+H)/s));
+  for(const L of Object.values(layers)){
+    if(!L.url) continue;
+    const need=new Set();
+    for(let x=x0;x<=x1;x++) for(let y=y0;y<=y1;y++){
+      const id=`${z}/${x}/${y}`; need.add(id);
+      let i=L.tiles.get(id);
+      if(!i){
+        i=new Image(); i.alt=""; i.draggable=false; i.style.visibility="hidden";
+        i.onload=()=>{i.style.visibility="";i.done=true;prune(L)}; i.onerror=()=>{i.done=true;prune(L)};   // 空タイル(204)もここに来る
+        i.src=L.url(z,((x%n)+n)%n,y,r); L.tiles.set(id,i); L.box.append(i);
+      }
+    }
+    L.need=need;
+    for(const [id,i] of L.tiles){          // 前のズームのタイルも、新しいタイルが揃うまで引き伸ばして残す
+      const [tz,tx,ty]=id.split("/").map(Number), ts=world/2**tz;
+      const a=Math.round(tx*ts-left), b=Math.round(ty*ts-top);
+      i.style.left=a+"px"; i.style.top=b+"px";
+      i.style.width=Math.round((tx+1)*ts-left)-a+"px"; i.style.height=Math.round((ty+1)*ts-top)-b+"px";
+      i.style.zIndex=need.has(id)?1:0;
+    }
+    prune(L);
+  }
+}
+function prune(L){
+  if([...L.need||[]].every(id=>L.tiles.get(id)?.done))
+    for(const [id,i] of L.tiles) if(!L.need.has(id)){ i.remove(); L.tiles.delete(id) }
+}
+function zoomAt(dz,px=map.clientWidth/2,py=map.clientHeight/2){
+  const w0=T*2**view.z, z=Math.min(MAXZ,Math.max(minZ(),view.z+dz)), w1=T*2**z;
+  const dx=px-map.clientWidth/2, dy=py-map.clientHeight/2;
+  view.x+=dx/w0-dx/w1; view.y+=dy/w0-dy/w1; view.z=z; draw();
+}
+const pts=new Map(); let pinch=null;
+const pinchState=()=>{const [a,b]=[...pts.values()],r=map.getBoundingClientRect();return{d:Math.hypot(a.x-b.x,a.y-b.y)||1,x:(a.x+b.x)/2-r.left,y:(a.y+b.y)/2-r.top}};
+map.addEventListener("pointerdown",e=>{
+  if(e.target.closest("#zoom,#attr")) return;
+  map.setPointerCapture(e.pointerId); pts.set(e.pointerId,{x:e.clientX,y:e.clientY}); map.classList.add("drag");
+  pinch = pts.size===2?pinchState():null;
+});
+map.addEventListener("pointermove",e=>{
+  const p=pts.get(e.pointerId); if(!p) return;
+  const dx=e.clientX-p.x, dy=e.clientY-p.y; p.x=e.clientX; p.y=e.clientY;
+  const w=T*2**view.z;
+  if(pts.size===1){ view.x-=dx/w; view.y-=dy/w; draw() }
+  else if(pts.size===2&&pinch){
+    const q=pinchState(); view.x-=(q.x-pinch.x)/w; view.y-=(q.y-pinch.y)/w;
+    zoomAt(Math.log2(q.d/pinch.d),q.x,q.y); pinch=q;
+  }
+});
+const up=e=>{pts.delete(e.pointerId);pinch=pts.size===2?pinchState():null;if(!pts.size)map.classList.remove("drag")};
+map.addEventListener("pointerup",up); map.addEventListener("pointercancel",up);
+map.addEventListener("wheel",e=>{e.preventDefault();const r=map.getBoundingClientRect();
+  zoomAt(-Math.max(-100,Math.min(100,e.deltaY))/250,e.clientX-r.left,e.clientY-r.top)},{passive:false});
+map.addEventListener("dblclick",e=>{if(e.target.closest("#zoom"))return;const r=map.getBoundingClientRect();zoomAt(1,e.clientX-r.left,e.clientY-r.top)});
+$("zoom").children[0].onclick=()=>zoomAt(1); $("zoom").children[1].onclick=()=>zoomAt(-1);
+new ResizeObserver(draw).observe(map);
+
+/* ---------- 検索 ---------- */
+// Wikidata の項目検索 → GBIF ID。一般名では GBIF の検索より目的の動物が上に来る
+async function searchWikidata(q,lang){
+  const W="https://www.wikidata.org/w/api.php?format=json&origin=*&";
+  const ids=(await get(`${W}action=wbsearchentities&type=item&language=${lang}&uselang=${lang}&limit=12&search=${encodeURIComponent(q)}`)).search.map(x=>x.id);
+  if(!ids.length) return [];
+  const e=(await get(W+"action=wbgetentities&props=claims|labels&languages=ja&ids="+ids.join("|"))).entities;
+  return ids.map(i=>{
+    const key=+e[i]?.claims?.P846?.[0]?.mainsnak?.datavalue?.value||null, ja=e[i]?.labels?.ja?.value;
+    if(key&&ja) jaByKey.set(key,ja);
+    return key;
+  }).filter(Boolean);
+}
+async function search(q){
+  const isJa=/[\u3040-\u30ff\u3400-\u9fff]/.test(q);
+  let failed=null;
+  const local=!isJa?[]:Object.entries(JA).filter(([,j])=>j.includes(q)).slice(0,4)
+    .map(([s])=>get(`${API}/species/match?strict=true&kingdom=Animalia&name=${s}`).then(m=>m.usageKey).catch(()=>null));
+  const sci=isJa?[]:get(`${API}/species/suggest?datasetKey=${CHECKLIST}&limit=20&q=${encodeURIComponent(q)}`).catch(e=>{failed=e;return []});
+  const wd=searchWikidata(q,isJa?"ja":"en").catch(e=>{failed=e;return []});
+  const keys=[...new Set([...await Promise.all(local),...await wd].filter(Boolean))];
+  const full=await Promise.all(keys.map(k=>get(`${API}/species/${k}`).catch(()=>null)));
+  const seen=new Set();
+  const out=[...full,...await sci].filter(t=>t&&t.kingdomKey===ANIMALIA&&!t.synonym&&!t.acceptedKey&&!seen.has(t.key)&&seen.add(t.key)).slice(0,14);
+  if(!out.length&&failed) throw failed;
+  return out;
+}
+let timer, sTicket=0;
+function closeHits(){ sTicket++; clearTimeout(timer); $("hits").hidden=true }
+$("q").addEventListener("input",()=>{
+  clearTimeout(timer); const q=$("q").value.trim(), my=++sTicket;
+  if(!q||(q.length<2&&/^[\x00-\x7f]*$/.test(q))) return closeHits();
+  timer=setTimeout(async()=>{
+    const box=$("hits"), say=t=>{const li=el("li");li.append(el("p","",t));box.replaceChildren(li)};
+    box.hidden=false; say("検索中…");
+    try{
+      const ts=await search(q); if(my!==sTicket) return;
+      if(!ts.length) return say("見つかりませんでした。別の名前（カタカナ・英語・学名）でもお試しください。");
+      box.replaceChildren(...ts.map(t=>{
+        const li=el("li"), b=el("button"), ja=jaName(t), en=t.vernacularName;
+        const sm=el("small"); sm.append(el("span","sci",sciName(t))," "+(RANK[t.rank]||"")+(t.family&&t.rank!=="FAMILY"?"・"+(JA[t.family]||t.family):""));
+        b.append(ja||en||sciName(t),sm);
+        b.onclick=()=>{closeHits();$("q").value="";$("q").blur();select(t.key,{show:true})};
+        li.append(b); return li }));
+    }catch(e){ if(my===sTicket) say(errText(e)) }
+  },400);
+});
+$("q").addEventListener("keydown",e=>{ if(e.key==="Escape") closeHits(); if(e.key==="Enter"&&!e.isComposing) $("hits").querySelector("button")?.click() });
+
+/* ---------- 起動 ---------- */
+for(const [name,key] of QUICK){ const b=el("button","",name); b.onclick=()=>select(key,{show:true}); $("quick").append(b) }
+$("year").onchange=$("wild").onchange=()=>selected&&refresh();
+const root=makeNode({key:ANIMALIA,canonicalName:"Animalia",rank:"KINGDOM",numDescendants:1e6});
+const ul=el("ul"); ul.append(root.li); $("tree").append(ul);
+toggle(root,true);
+const fromHash=()=>+location.hash.slice(1)||0;
+select(fromHash()||9703,{show:true,scroll:false});      // 最初はネコ科
+addEventListener("hashchange",()=>{const k=fromHash(); if(k&&k!==selected?.key) select(k,{show:true})});
+</script>
+</body>
+</html>
