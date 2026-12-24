@@ -42,11 +42,18 @@ summary{font-size:13px;color:var(--accent);cursor:pointer;padding:4px 0}
 #zoom{right:10px;top:10px;display:grid;border-radius:8px;overflow:hidden;border:1px solid #b9bfc4}
 #zoom button{width:44px;height:44px;border:0;background:#fff;font-size:21px;line-height:1}
 #zoom button+button{border-top:1px solid var(--line)}
-#legend{left:10px;bottom:26px;background:#fffffff0;border-radius:8px;padding:7px 10px;font-size:11px;pointer-events:none}
+#legend{left:10px;bottom:36px;background:#fffffff0;border-radius:8px;padding:7px 10px;font-size:11px;pointer-events:none}
 #legend div{display:flex}
 #legend span{width:42px;text-align:center;border-top:9px solid var(--c);padding-top:2px;white-space:nowrap}
 #attr{right:0;bottom:0;background:#ffffffd9;font-size:10px;padding:2px 6px;color:#444}
 #attr a{color:inherit}
+#attr button{border:0;background:none;padding:4px 2px;font-size:11px;text-decoration:underline;color:var(--accent)}
+#about{border:0;border-radius:12px;padding:20px;width:min(520px,calc(100vw - 28px));max-height:86dvh;overflow:auto;color:var(--ink);font-size:14px}
+#about::backdrop{background:#0008}
+#about h2{margin:0 0 8px;font-size:18px}
+#about ul{padding-left:1.2em}#about li{margin:6px 0}
+#about a{color:var(--accent)}
+#about form button{width:100%;min-height:44px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
 #msg{left:10px;right:64px;top:10px;background:#1c2329;color:#fff;border-radius:8px;padding:9px 12px;font-size:13px;pointer-events:none}
 [hidden]{display:none!important}
 
@@ -90,7 +97,7 @@ summary{font-size:13px;color:var(--accent);cursor:pointer;padding:4px 0}
   #info{grid-row:2;border-right:0;padding:9px 14px 5px;max-height:36dvh;overflow:auto}
   #info h1{font-size:18px}
   #panel{grid-row:3;border:0;padding:10px 14px 40px}
-  #legend{bottom:22px;padding:5px 7px;font-size:10px}
+  #legend{bottom:34px;padding:5px 7px;font-size:10px}
   #legend span{width:36px}
 }
 @media (prefers-reduced-motion:reduce){.tw::before{transition:none}}
@@ -112,8 +119,20 @@ summary{font-size:13px;color:var(--accent);cursor:pointer;padding:4px 0}
   <div class="ctl" id="legend">六角形ごとの観察記録数<div>
     <span style="--c:#F7005A">1〜</span><span style="--c:#D50067">11〜</span><span style="--c:#B5006C">101〜</span><span style="--c:#94006A">1001〜</span><span style="--c:#72005F">1万〜</span><span style="--c:#52034E">10万〜</span>
   </div></div>
-  <div class="ctl" id="attr">© <a href="https://www.gbif.org/" target="_blank" rel="noopener">GBIF</a> © <a href="https://openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a></div>
+  <div class="ctl" id="attr">© <a href="https://www.gbif.org/" target="_blank" rel="noopener">GBIF</a> © <a href="https://openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>｜<button id="aboutBtn">データについて</button></div>
 </main>
+
+<dialog id="about" aria-labelledby="aboutT">
+  <h2 id="aboutT">データについて</h2>
+  <p>色と件数は、世界中の機関や市民がGBIFに登録した<b>観察記録の数</b>です。生息数ではありません。観察者の多い地域ほど濃く出ます。</p>
+  <ul>
+    <li><b>分布・分類</b>：<a href="https://www.gbif.org/" target="_blank" rel="noopener">GBIF.org</a>（地球規模生物多様性情報機構）。元データの権利は各提供者にあり、データセットごとに CC0・CC BY・CC BY-NC のいずれかで公開されています。<br><a id="src" href="https://www.gbif.org/" target="_blank" rel="noopener"></a></li>
+    <li><b>和名</b>：一部は<a href="https://www.wikidata.org/" target="_blank" rel="noopener">Wikidata</a>（CC0）</li>
+    <li><b>背景地図</b>：GBIF、OpenMapTiles、<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a></li>
+  </ul>
+  <p>個人による非商用のページで、GBIFの公式サービスではありません。データの正確さは保証されません。研究などで使うときは、GBIFで元データを確認し、引用してください（<a href="https://www.gbif.org/terms" target="_blank" rel="noopener">GBIFの利用条件</a>）。</p>
+  <form method="dialog"><button>閉じる</button></form>
+</dialog>
 
 <section id="panel">
   <div id="find"><input id="q" type="search" placeholder="動物名で検索（トラ、tiger、Panthera）" aria-label="動物名で検索" autocomplete="off">
@@ -444,6 +463,15 @@ $("q").addEventListener("input",()=>{
   },400);
 });
 $("q").addEventListener("keydown",e=>{ if(e.key==="Escape") closeHits(); if(e.key==="Enter"&&!e.isComposing) $("hits").querySelector("button")?.click() });
+
+/* ---------- データについて ---------- */
+$("aboutBtn").onclick=()=>{
+  const a=$("src");
+  a.hidden=!selected;
+  if(selected){ a.textContent=`「${$("title").textContent}」の元データと提供者をGBIFで見る`; a.href=`https://www.gbif.org/occurrence/search?checklistKey=${CHECKLIST}&taxonKey=${selected.key}` }
+  $("about").showModal();
+};
+$("about").onclick=e=>{ if(e.target===$("about")) $("about").close() };
 
 /* ---------- 起動 ---------- */
 for(const [name,key] of QUICK){ const b=el("button","",name); b.onclick=()=>select(key,{show:true}); $("quick").append(b) }
