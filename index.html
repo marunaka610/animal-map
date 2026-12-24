@@ -13,14 +13,16 @@
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
 body{font:15px/1.5 system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;color:var(--ink);background:var(--bg);
-  display:grid;grid-template-columns:390px minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);height:100dvh;overflow:hidden}
+  display:grid;grid-template-columns:390px minmax(0,1fr);height:100dvh;overflow:hidden}
+#sheet{grid-column:1;grid-row:1;min-height:0;display:flex;flex-direction:column}
+#shade,#toggle{display:none}
 button,input,select{font:inherit;color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .sci{font-family:Georgia,"Times New Roman",serif;font-style:italic}
 
 /* 選択中の情報 */
-#info{grid-column:1;grid-row:1;background:var(--panel);padding:14px 16px 12px;border-right:1px solid var(--line);border-bottom:1px solid var(--line)}
+#info{flex:none;background:var(--panel);padding:14px 16px 12px;border-right:1px solid var(--line);border-bottom:1px solid var(--line)}
 #info h1{font-size:21px;line-height:1.3;margin:0}
 #info .names{color:var(--sub);font-size:13px;min-height:20px}
 #count{margin-top:4px}
@@ -34,7 +36,7 @@ summary{font-size:13px;color:var(--accent);cursor:pointer;padding:4px 0}
 #countries span:last-child{text-align:right;font-variant-numeric:tabular-nums}
 
 /* 地図 */
-#map{grid-column:2;grid-row:1/3;position:relative;overflow:hidden;background:#cfcfcf;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+#map{grid-column:2;grid-row:1;position:relative;overflow:hidden;background:#cfcfcf;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
 #map.drag{cursor:grabbing}
 #map .layer{position:absolute;inset:0;pointer-events:none}
 #map img{position:absolute;max-width:none}
@@ -58,7 +60,7 @@ summary{font-size:13px;color:var(--accent);cursor:pointer;padding:4px 0}
 [hidden]{display:none!important}
 
 /* 選択パネル */
-#panel{grid-column:1;grid-row:2;overflow:auto;background:var(--panel);border-right:1px solid var(--line);padding:12px 16px 40px;overscroll-behavior:contain}
+#panel{flex:1;min-height:0;overflow:auto;background:var(--panel);border-right:1px solid var(--line);padding:12px 16px 40px;overscroll-behavior:contain}
 #find{position:sticky;top:-12px;z-index:2;background:var(--panel);margin:-12px -16px 0;padding:12px 16px 6px}
 #q{width:100%;font-size:16px;padding:10px 12px;border:1px solid #aeb6bc;border-radius:8px;background:#fff}
 #hits{list-style:none;margin:6px 0 0;padding:0;border:1px solid var(--line);border-radius:8px;overflow:auto;max-height:40dvh}
@@ -91,26 +93,41 @@ summary{font-size:13px;color:var(--accent);cursor:pointer;padding:4px 0}
 .note{color:var(--sub);font-size:13px;padding:7px 10px}
 .more{border:0;background:none;color:var(--accent);padding:9px 10px;font-size:13px}
 
+/* スマホ: 地図を全面に出し、選択パネルは下から引き出す */
 @media (max-width:800px){
-  body{grid-template-columns:minmax(0,1fr);grid-template-rows:44dvh auto minmax(0,1fr)}
-  #map{grid-column:1;grid-row:1}
-  #info{grid-row:2;border-right:0;padding:9px 14px 5px;max-height:36dvh;overflow:auto}
+  body{display:block;position:fixed;inset:0;height:auto}
+  #map{position:absolute;inset:0 0 calc(var(--bar,120px) - 12px)}
+  #sheet{position:absolute;left:0;right:0;bottom:0;height:calc(100dvh - 52px);z-index:5;background:var(--panel);
+    border-radius:16px 16px 0 0;box-shadow:0 -3px 16px #0003;overflow:hidden;
+    transform:translateY(calc(100% - var(--bar,120px)));transition:transform .28s cubic-bezier(.2,.8,.3,1)}
+  .open #sheet{transform:none}
+  #sheet.drag{transition:none}
+  #shade{display:block;position:absolute;inset:0;z-index:4;background:#0006;opacity:0;pointer-events:none;transition:opacity .28s}
+  .open #shade{opacity:1;pointer-events:auto}
+  #info{border-right:0;padding:0 14px calc(6px + env(safe-area-inset-bottom))}
+  .open #info{padding-bottom:6px}
+  #head{display:flex;align-items:center;gap:10px;position:relative;padding:18px 0 2px;touch-action:none;cursor:pointer;user-select:none;-webkit-user-select:none}
+  #head::before{content:"";position:absolute;top:7px;left:50%;width:42px;height:5px;margin-left:-21px;border-radius:3px;background:#b9bfc4}
+  #sel{flex:1;min-width:0}
   #info h1{font-size:18px}
-  #panel{grid-row:3;border:0;padding:10px 14px 40px}
-  #legend{bottom:34px;padding:5px 7px;font-size:10px}
+  #count small{white-space:nowrap}
+  #toggle{display:block;flex:none;min-height:46px;border:0;border-radius:23px;padding:0 18px;background:var(--accent);color:#fff;font-weight:600;font-size:15px}
+  .open #toggle{background:var(--accent-soft);color:var(--accent)}
+  #cdet{max-height:34dvh;overflow:auto}
+  #panel{border:0;padding:10px 14px calc(40px + env(safe-area-inset-bottom))}
+  #find{top:-10px;margin:-10px -14px 0;padding:10px 14px 6px}
+  #tree ul{margin-left:9px;padding-left:6px}
+  #tree>ul{margin:0;padding:0}
+  .nm{min-height:46px;font-size:16px}
+  .tw{flex-basis:38px;font-size:13px}
+  #legend{bottom:44px;padding:5px 7px;font-size:10px}
   #legend span{width:36px}
+  #attr{bottom:12px}
 }
-@media (prefers-reduced-motion:reduce){.tw::before{transition:none}}
+@media (prefers-reduced-motion:reduce){.tw::before,#sheet,#shade{transition:none!important}}
 </style>
 </head>
 <body>
-<section id="info" aria-live="polite">
-  <h1 id="title">読み込み中…</h1>
-  <div class="names" id="names"></div>
-  <div id="count"></div>
-  <details id="cdet" hidden><summary>記録の多い国・地域</summary><ol id="countries"></ol></details>
-</section>
-
 <main id="map" aria-label="分布地図">
   <div class="layer" id="base"></div>
   <div class="layer" id="data"></div>
@@ -134,6 +151,20 @@ summary{font-size:13px;color:var(--accent);cursor:pointer;padding:4px 0}
   <form method="dialog"><button>閉じる</button></form>
 </dialog>
 
+<div id="shade"></div>
+<div id="sheet">
+<section id="info">
+  <div id="head">
+    <div id="sel" aria-live="polite">
+      <h1 id="title">読み込み中…</h1>
+      <div class="names" id="names"></div>
+      <div id="count"></div>
+    </div>
+    <button id="toggle" aria-controls="panel" aria-expanded="false">動物を選ぶ</button>
+  </div>
+  <details id="cdet" hidden><summary>記録の多い国・地域</summary><ol id="countries"></ol></details>
+</section>
+
 <section id="panel">
   <div id="find"><input id="q" type="search" placeholder="動物名で検索（トラ、tiger、Panthera）" aria-label="動物名で検索" autocomplete="off">
   <ul id="hits" hidden></ul></div>
@@ -144,6 +175,7 @@ summary{font-size:13px;color:var(--accent);cursor:pointer;padding:4px 0}
   </div>
   <div id="tree"></div>
 </section>
+</div>
 
 <script>
 "use strict";
@@ -277,7 +309,10 @@ async function reveal(key,scroll){
     if(!c.li.parentNode) n.ul.prepend(c.li);
     n = c;
   }
-  if(scroll&&selected?.key===key) n.row.scrollIntoView({block:"center"});
+  if(scroll&&selected?.key===key){     // scrollIntoView は引っ込めたパネルごと動かすことがあるので使わない
+    const p=$("panel");
+    p.scrollTop+=n.row.getBoundingClientRect().top-p.getBoundingClientRect().top-p.clientHeight*.45;
+  }
 }
 
 /* ---------- 選択と情報表示 ---------- */
@@ -343,7 +378,7 @@ function setData(){
   L.url=(z,x,y,r)=>`${MAPS}/${z}/${x}/${y}@${r}x.png?srs=EPSG:3857&${p}&bin=hex&hexPerTile=70&style=iNaturalist.poly`;
   draw();
 }
-const minZ=()=>Math.log2(Math.max(map.clientWidth,map.clientHeight*.9,300)/T);
+const minZ=()=>Math.log2(Math.max(map.clientWidth,300)/T);
 function clampView(){
   view.z=Math.min(MAXZ,Math.max(minZ(),view.z));
   view.x-=Math.floor(view.x);
@@ -457,12 +492,47 @@ $("q").addEventListener("input",()=>{
         const li=el("li"), b=el("button"), ja=jaName(t), en=t.vernacularName;
         const sm=el("small"); sm.append(el("span","sci",sciName(t))," "+(RANK[t.rank]||"")+(t.family&&t.rank!=="FAMILY"?"・"+(JA[t.family]||t.family):""));
         b.append(ja||en||sciName(t),sm);
-        b.onclick=()=>{closeHits();$("q").value="";$("q").blur();select(t.key,{show:true})};
+        b.onclick=()=>{closeHits();$("q").value="";$("q").blur();setOpen(false);select(t.key,{show:true})};
         li.append(b); return li }));
     }catch(e){ if(my===sTicket) say(errText(e)) }
   },400);
 });
 $("q").addEventListener("keydown",e=>{ if(e.key==="Escape") closeHits(); if(e.key==="Enter"&&!e.isComposing) $("hits").querySelector("button")?.click() });
+
+/* ---------- 選択パネルの出し入れ(スマホ) ---------- */
+const phone=matchMedia("(max-width:800px)"), sheet=$("sheet"), head=$("head");
+function setOpen(open){
+  open=open&&phone.matches;
+  document.body.classList.toggle("open",open);
+  $("panel").inert=phone.matches&&!open;       // 隠れている間は操作・読み上げの対象から外す
+  $("toggle").setAttribute("aria-expanded",String(open));
+  $("toggle").textContent=open?"地図を見る":"動物を選ぶ";
+  if(!open) closeHits();
+}
+const isOpen=()=>document.body.classList.contains("open");
+let grab=null, dragged=false;
+head.addEventListener("pointerdown",e=>{ dragged=false; if(phone.matches&&e.isPrimary) grab={y:e.clientY,t:e.timeStamp,from:isOpen()?0:sheet.offsetHeight-$("info").offsetHeight,d:0} });
+addEventListener("pointermove",e=>{
+  if(!grab) return;
+  grab.d=e.clientY-grab.y;
+  if(!dragged){ if(Math.abs(grab.d)<7) return; dragged=true; head.setPointerCapture(e.pointerId); sheet.classList.add("drag") }
+  const max=sheet.offsetHeight-$("info").offsetHeight;
+  sheet.style.transform=`translateY(${Math.max(0,Math.min(max,grab.from+grab.d))}px)`;
+});
+const release=e=>{
+  if(!grab) return;
+  const {d,t}=grab, fast=Math.abs(d)/(e.timeStamp-t||1)>.4; grab=null;
+  if(!dragged) return;
+  sheet.classList.remove("drag"); sheet.style.transform="";
+  if(e.type==="pointerup"&&(fast||Math.abs(d)>sheet.offsetHeight*.22)) setOpen(d<0);
+};
+addEventListener("pointerup",release); addEventListener("pointercancel",release);
+head.addEventListener("click",()=>{ if(dragged){dragged=false;return} if(phone.matches) setOpen(!isOpen()) });
+$("shade").onclick=()=>setOpen(false);
+addEventListener("keydown",e=>{ if(e.key==="Escape"&&isOpen()&&!$("about").open&&e.target!==$("q")) setOpen(false) });
+phone.addEventListener("change",()=>setOpen(false));
+new ResizeObserver(()=>{ if(!isOpen()) document.body.style.setProperty("--bar",$("info").offsetHeight+"px") }).observe($("info"));
+setOpen(false);
 
 /* ---------- データについて ---------- */
 $("aboutBtn").onclick=()=>{
