@@ -235,6 +235,9 @@ const TAXON=/\b(species|subspecies|genus|genera|famil(y|ies)|(sub|infra|super)?(
 function jaFromWiki(t,title,page){
   let ja=page?.langlinks?.[0]?.title?.replace(/\s*[（(].*[)）]$/,""), d=page?.description||"";
   if(!ja||!/[\u3040-\u30ff\u4e00-\u9fff]/.test(ja)) return null;
+  const suffix=ja.match(/[属科目綱門]$/)?.[0];
+  if(suffix&&suffix!==RANK[t.rank]) return null;                 // 科の行に「○○属」が付くなどの階層違い
+  if(t.rank==="GENUS"&&title!==sciName(t)&&/\bgenus\b/i.test(d)&&suffix!=="属") return null;   // 異名・同名異物から別の属の記事への転送
   const words=sciName(t).split(" ").length;
   if(words===1) return TAXON.test(d)&&!/same term|character|film|company/i.test(d) ? ja : null;   // 同じつづりの別物(Yoshi等)を除く
   if(/[属科目綱門]$/.test(ja)||/\b(genus|family|order)\b/i.test(d)||title===sciName(t).split(" ")[0]) return null;  // 属などの記事への転送
