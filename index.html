@@ -90,6 +90,10 @@ summary{font-size:13px;color:var(--accent);cursor:pointer;padding:4px 0}
 .nm small{color:var(--sub);font-size:12px}
 .on .nm{font-weight:600}.on .nm small{font-weight:400}
 .rk{flex:none;align-self:center;font-size:11px;color:var(--sub);padding:0 6px}
+#tree.hide li.gone:not(.keep){display:none}
+#tree.hide ul.all>li.gone{display:list-item}
+#tree:not(.hide) .hid,ul.all>.hid{display:none}
+.extinct>.row>.rk::before{content:"絶滅 "}
 .note{color:var(--sub);font-size:13px;padding:7px 10px}
 .more{border:0;background:none;color:var(--accent);padding:9px 10px;font-size:13px}
 
@@ -172,6 +176,7 @@ summary{font-size:13px;color:var(--accent);cursor:pointer;padding:4px 0}
   <div id="opts">
     <label>期間 <select id="year"><option value="">すべて</option><option value="2000">2000年以降</option><option value="2015">2015年以降</option></select></label>
     <label><input type="checkbox" id="wild" checked>化石・飼育個体を除く</label>
+    <label><input type="checkbox" id="hideEx" checked>絶滅したグループを隠す</label>
   </div>
   <div id="tree"></div>
 </section>
@@ -274,6 +279,45 @@ async function loadJa(taxa,done){
   if(!ok) need.forEach(t=>{ if(!jaName(t)) asked.delete(t.key) });   // 失敗した分は次に開いたとき再挑戦
 }
 
+/* ---------- 絶滅した分類群の判定 ---------- */
+// 種・亜種は GBIF の「絶滅」の印をそのまま使う。属より上は配下の印を集計し、
+// 「絶滅の印あり・現生の印なし・印つきが過半数」のときだけ絶滅とみなす(印のない現生種を巻き込まないため)
+const SPSEARCH=`${API}/species/search?datasetKey=${CHECKLIST}&status=ACCEPTED`;
+async function countUnder(keys,extra,limit){
+  const r=await get(`${SPSEARCH}&limit=0&facet=higherTaxonKey&facetLimit=${limit}${extra}${keys.map(k=>"&highertaxonKey="+k).join("")}`);
+  return new Map((r.facets?.[0]?.counts||[]).map(c=>[+c.name,c.count]));
+}
+const LOW=new Set(["SPECIES","SUBSPECIES","VARIETY","FORM"]);
+async function findExtinct(parent,list){
+  const gone=new Set(), jobs=[];
+  for(const rank of new Set(list.filter(t=>LOW.has(t.rank)).map(t=>t.rank)))
+    jobs.push(get(`${SPSEARCH}&highertaxonKey=${parent}&rank=${rank}&isExtinct=true&limit=1000`).then(r=>r.results.forEach(t=>gone.add(t.key))));
+  const groups=list.filter(t=>!LOW.has(t.rank)&&t.numDescendants>0);
+  if(groups.length) jobs.push((async()=>{
+    const living=await countUnder([parent],"&isExtinct=false",2000);     // まず現生種がいると分かる群を外す
+    const rest=groups.filter(t=>!living.has(t.key)).map(t=>t.key), chunks=[];
+    for(let i=0;i<rest.length;i+=60) chunks.push(rest.slice(i,i+60));
+    await Promise.all(chunks.map(async c=>{
+      const [ex,liv,all]=await Promise.all([countUnder(c,"&isExtinct=true",5000),countUnder(c,"&isExtinct=false",5000),countUnder(c,"",5000)]);
+      for(const k of c) if(ex.get(k)>0&&!liv.get(k)&&ex.get(k)*2>=(all.get(k)||0)) gone.add(k);
+    }));
+  })());
+  await Promise.all(jobs);
+  return gone;
+}
+function markGone(n,kids,gone){
+  for(const k of kids){
+    const ex=gone.has(k.t.key), empty=!LOW.has(k.t.rank)&&k.t.numDescendants===0;   // 種が1つも登録されていない名前だけの群も隠す
+    k.li.classList.toggle("extinct",ex); k.li.classList.toggle("gone",ex||empty);
+  }
+  n.hid?.remove();
+  const c=[...n.ul.children].filter(li=>li.classList.contains("gone")).length;
+  if(!c) return;
+  n.hid=el("li","hid"); const b=el("button","more",`絶滅など ${num(c)} 件を隠しています（表示する）`);
+  b.onclick=()=>n.ul.classList.add("all");
+  n.hid.append(b); n.ul.append(n.hid);
+}
+
 /* ---------- 分類ツリー ---------- */
 const nodes = new Map();  // key -> node
 let selected = null;
@@ -309,16 +353,20 @@ async function fetchChildren(n){
   const wait = el("li","note","読み込み中…"); n.ul.append(wait);
   try{
     const r = await get(`${API}/species/${n.t.key}/children?limit=${PAGE}&offset=${n.offset}`);
-    wait.remove();
     // DNA配列だけの仮分類(BOLD等)と疑義のある名前は隠す
     const list = r.results.filter(t=>t.rank!=="UNRANKED" && t.taxonomicStatus==="ACCEPTED")
       .sort((a,b)=>(b.numDescendants||0)-(a.numDescendants||0)||sciName(a).localeCompare(sciName(b)));
     const kids = list.map(makeNode);
+    // 表示後に行が消えて動かないよう判定を待つ。遅いときは先に表示し、あとから反映する
+    const judge = findExtinct(n.t.key,list).catch(()=>new Set()).then(g=>()=>markGone(n,kids,g));
+    const early = await Promise.race([judge,new Promise(s=>setTimeout(s,2500))]);
+    wait.remove();
     n.ul.append(...kids.map(k=>k.li));
     n.offset += PAGE;
     if(!r.endOfRecords){
       n.more = el("li"); const b = el("button","more","さらに表示"); b.onclick=()=>fetchChildren(n); n.more.append(b); n.ul.append(n.more);
     }else if(!n.ul.children.length) n.ul.append(el("li","note","下位分類の登録がありません"));
+    if(early) early(); else judge.then(f=>f());
     loadJa(list,()=>{ kids.forEach(label); if(selected&&list.some(t=>t.key===selected.key)) showNames() });
   }catch(e){
     wait.replaceChildren(el("span","","読み込めませんでした "));
@@ -335,6 +383,7 @@ async function reveal(key,scroll){
     await toggle(n,true);
     const c = makeNode(t);
     if(!c.li.parentNode) n.ul.prepend(c.li);
+    c.li.classList.add("keep");          // 検索やリンクで開いた道すじは絶滅群でも見せる
     n = c;
   }
   if(scroll&&selected?.key===key){     // scrollIntoView は引っ込めたパネルごと動かすことがあるので使わない
@@ -573,6 +622,10 @@ $("about").onclick=e=>{ if(e.target===$("about")) $("about").close() };
 
 /* ---------- 起動 ---------- */
 for(const [name,key] of QUICK){ const b=el("button","",name); b.onclick=()=>select(key,{show:true}); $("quick").append(b) }
+const showEx=()=>$("tree").classList.toggle("hide",$("hideEx").checked);
+try{ $("hideEx").checked=localStorage.getItem("hideEx")!=="0" }catch(e){}
+$("hideEx").onchange=()=>{ showEx(); document.querySelectorAll("#tree ul.all").forEach(u=>u.classList.remove("all")); try{ localStorage.setItem("hideEx",$("hideEx").checked?"1":"0") }catch(e){} };
+showEx();
 $("year").onchange=$("wild").onchange=()=>selected&&refresh();
 const root=makeNode({key:ANIMALIA,canonicalName:"Animalia",rank:"KINGDOM",numDescendants:1e6});
 const ul=el("ul"); ul.append(root.li); $("tree").append(ul);
